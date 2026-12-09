@@ -6,6 +6,7 @@ class CreateEquipesEViaturas < ActiveRecord::Migration[8.1]
       t.string :descricao_viatura
       t.string :tipo_viatura
       t.string :placa, limit: 10, null: false, index: { unique: true }
+      t.integer :status, default: 0
 
       t.timestamps
     end

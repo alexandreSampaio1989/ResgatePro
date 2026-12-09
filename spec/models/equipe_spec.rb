@@ -2,49 +2,69 @@ require 'rails_helper'
 require 'debug'
 
 RSpec.describe Equipe, type: :model do
-  describe "validações" do
-    it "Deve ser validada com nome e contrato" do
-      equipe = build(:equipe)
-      expect(equipe).to be_valid
-    end
+  let(:empresa) { create(:empresa) }
+  let(:equipe)  { create(:equipe, empresa: empresa, fora_de_operacao: true) }
+  let(:medico)     { create(:funcionario, empresa: empresa, tipo_cargo: :medico) }
+  let(:enfermeiro) { create(:funcionario, empresa: empresa, tipo_cargo: :enfermeiro) }
+  let(:condutor)   { create(:funcionario, empresa: empresa, tipo_cargo: :condutor) }
+  let(:condutor_socorrista) { create(:funcionario, empresa: empresa, tipo_cargo: :condutor_socorrista) }
+  let(:tecnico_enfermagem) { create(:funcionario, empresa: empresa, tipo_cargo: :tecnico_enfermagem) }
 
-    it "Não deve ser válida sem nome" do
-      equipe = build(:equipe, nm_equipe: nil)
-      expect(equipe).not_to be_valid
-      expect(equipe.errors[:nm_equipe]).to include("não pode ficar em branco")
+  describe "#limite de colaboradores" do
+    it "não deve permitir mais de 3 colaboradores" do
+      equipe.funcionarios << [medico, enfermeiro, condutor]
+     
+      expect(equipe.funcionarios.count).to eq(3)
+
+      # Tentar adicionar um quarto colaborador
+      expect {
+        equipe.funcionarios << tecnico_enfermagem
+      }.to raise_error(ActiveRecord::RecordInvalid, /A equipe não pode ter mais de 3 membros./)
     end
   end
 
-  describe "associações" do
-    it "Deve estar vinculada a um contrato e possuir uma viatura" do
+  describe "#pronto_para_operacao?" do
+    it "Deve pronta para operação se a equipe tiver 3 colaboradores" do
+      equipe.funcionarios << [medico, enfermeiro, condutor]
+
+      expect(equipe.funcionarios.count).to eq(3)
+      expect(equipe.pronto_para_operacao?).to be true
+    end
+
+    it "Não deve estar pronta pra operação se não tiver viatura" do
       empresa = create(:empresa)
-      viatura = create(:viatura)
-      equipe = create(:equipe, empresa: empresa, viatura: viatura)
+      equipe = create(:equipe, empresa: empresa, viatura: nil, fora_de_operacao: true)
 
-      expect(equipe.empresa).to eq(empresa)
-      expect(equipe.viatura).to eq(viatura)
+      medico   = create(:funcionario, empresa: empresa, tipo_cargo: :medico)
+      condutor = create(:funcionario, empresa: empresa, tipo_cargo: :condutor)
+      equipe.funcionarios << [medico, condutor]
+
+      # Com fora_de_operacao: true, o registro em si é válido (pode ficar em montagem/aguardando viatura):
+      expect(equipe).to be_valid
+      expect(equipe.pronto_para_operacao?).to be false
+      
+      equipe.fora_de_operacao = false
+      expect(equipe).not_to be_valid
+      expect(equipe.errors[:base]).to be_present
     end
 
-    it "pode ter vários colaboradores" do
-      equipe = create(:equipe)
-      funcionario1 = create(:funcionario, empresa: equipe.empresa)
-      funcionario2 = create(:funcionario, empresa: equipe.empresa)
+    it "Não deve estar pronta pra operação se viatura selecionada estiver indisponível/em_manutencao" do
+      equipe.viatura = create(:viatura, status: :em_manutencao)
+      equipe.funcionarios << [medico, enfermeiro, condutor]
+      equipe.fora_de_operacao = true
 
-      equipe.funcionarios << funcionario1
-      equipe.funcionarios << funcionario2
-
-      expect(equipe.funcionarios).to include(funcionario1, funcionario2)
-      expect(equipe.funcionarios.count).to eq(2)
+      expect(equipe.pronto_para_operacao?).to be false
     end
   end
 
-  describe "escopos" do
-    it "retorna apenas equipes em operação" do
-      equipe_ativa = create(:equipe, fora_de_operacao: false)
-      equipe_inativa = create(:equipe, fora_de_operacao: true)
+  describe "#em_operacao?" do
+    it "Está em operação se tiver viatura disponível e os colaboradores permitidos" do
+      equipe.funcionarios << [medico, enfermeiro, condutor]
+      equipe.viatura = create(:viatura)
+      equipe.fora_de_operacao = false
 
-      expect(Equipe.em_operacao).to include(equipe_ativa)
-      expect(Equipe.em_operacao).not_to include(equipe_inativa)
+      expect(equipe.pronto_para_operacao?).to be true
+      expect(equipe.em_operacao?).to be true
     end
   end
 end

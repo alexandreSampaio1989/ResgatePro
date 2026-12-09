@@ -14,6 +14,7 @@ class Cargo < ApplicationRecord
         condutor_socorrista: "condutor_socorrista",
         brigadista: "brigadista",
         bombeiro_civil: "bombeiro_civil",
-        marinheiro: "marinheiro"
+        marinheiro: "marinheiro",
+        tecnico_enfermagem: "tecnico_enfermagem"
     }, default: :administrativo
 end
